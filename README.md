@@ -1,0 +1,1 @@
+A header-only linear algebra library supporting two-dimensional matrices, offering core functionality such as linear solvers, matrix decompositions, eigenvalue and eigenvector computation, and utility operations including rank, determinant, and matrix inversion.
