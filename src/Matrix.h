@@ -1,5 +1,5 @@
 /**
- * @file Linear_Algebra/Matrix.h
+ * @file Linear_Algebra/src/Matrix.h
  * @author Aravindhkumar Samathur Kalimuthu
  * @date   2025-Nov-10
  */
@@ -16,12 +16,14 @@
 #include <random>
 
 #include "Vector.h"
+#include "Iterator.h"
 
 // Matrix entries are stored in row major.
 template <class T>
 class Matrix2
 {
 public:
+    using iterator = Iterator<T>;
     /**
      * Default constructor.
      * Construct a 1x1 matrix initialized to zero. Memory is allocated and the single element is value initialized
@@ -61,6 +63,27 @@ public:
      * @param rhs Matrix to move from.
      */
     Matrix2(Matrix2<T>&& rhs) noexcept;
+
+    /**
+     * @brief Returns an iterator to the first element of the container.
+     * The iterator refers to the element at index 0
+     * If the container is empty, the returned iterator is equal to end().
+     * @return Iterator pointing to the first element.
+     */
+    iterator begin()
+    {
+        return iterator(m_matrixData);
+    }
+
+    /**
+     * @brief Returns an iterator to the element following the last element.
+     * The returned iterator is a past-the-end iterator and must not be dereferenced. It is used to mark the end of a range
+     * @return Iterator pointing one past the last element.
+     */
+    iterator end()
+    {
+        return iterator(m_matrixData + m_nElements);
+    }
 
     /**
      * @brief Copy assignment operator.
@@ -385,6 +408,32 @@ public:
      * @return Resulting vector after multiplication.
      */
     template<class U> friend Vector<U> operator * (const Matrix2<U>& lhs, const Vector<U>& rhs);
+
+    /**
+     * @brief Separates the matrix into two matrices based on a column index.
+     * This method splits the current matrix column-wise into two matrices:
+     * - matrix1 receives the columns from index 0 up to (but not including) colNum
+     * - matrix2 receives the columns from colNum to the last column
+     * Both output matrices are resized and populated accordingly. The current matrix remains unchanged.
+     * @param matrix1 Output matrix containing the left portion of the matrix.
+     * @param matrix2 Output matrix containing the right portion of the matrix.
+     * @param colNum Column index at which the matrix is split.
+     * @return True if the separation succeeds; false if colNum is out of range or memory allocation fails.
+   */
+    bool separate(Matrix2<T>& matrix1, Matrix2<T>& matrix2, const int& colNum);
+
+    /**
+     * @brief Computes Principal Component Analysis (PCA) on the input dataset.
+     * This method performs PCA by:
+     * 1. Computing the mean of each column (feature-wise mean).
+     * 2. Centering the data by subtracting the column means from each row.
+     * 3. Computing the covariance matrix of the centered data.
+     * 4. Computing the eigenvectors of the covariance matrix.
+     * The resulting eigenvectors represent the principal component directions.
+     * @param components Matrix that will be filled with the eigenvector components (principal components).
+     * @return true if PCA computation succeeds; false otherwise.
+     */
+    bool computePCA(Matrix2<T>& components);
 private:
     /**
      * @brief Finds the row index containing the maximum absolute element in a given column.
@@ -430,19 +479,6 @@ private:
     * @return True if the matrices are compatible and the join succeeds; false otherwise.
      */
     bool join(const Matrix2<T>& matrix2);
-
-    /**
-     * @brief Separates the matrix into two matrices based on a column index.
-     * This method splits the current matrix column-wise into two matrices:
-     * - matrix1 receives the columns from index 0 up to (but not including) colNum
-     * - matrix2 receives the columns from colNum to the last column
-     * Both output matrices are resized and populated accordingly. The current matrix remains unchanged.
-     * @param matrix1 Output matrix containing the left portion of the matrix.
-     * @param matrix2 Output matrix containing the right portion of the matrix.
-     * @param colNum Column index at which the matrix is split.
-     * @return True if the separation succeeds; false if colNum is out of range or memory allocation fails.
-     */
-    bool separate(Matrix2<T>& matrix1, Matrix2<T>& matrix2, const int& colNum);
 
     /**
      * @brief Swaps two rows of the matrix.
@@ -503,6 +539,17 @@ private:
     [[nodiscard]] Matrix2<T> getSubMatrix(int row, int col) const;
 private:
     /**
+     * @brief Constructs a matrix with the specified number of rows and columns, taking ownership of the input data.
+     * This constructor sets the internal matrix data pointer to the provided `inputData`. The input pointer must point to an array of at least `nRows * nCols` elements.
+     * After construction, the matrix takes full ownership of the data and will manage its deallocation.
+     * @param nRows Number of rows of the matrix.
+     * @param nCols Number of columns of the matrix.
+     * @param inputData Pointer to an array of elements of type `T`. The matrix assumes ownership.
+     * @note Do not delete or modify `inputData` after passing it to this constructor, as it is now managed by the matrix.
+    */
+    explicit Matrix2(int nRows, int nCols, T* inputData);
+
+    /**
      * @brief Converts a 2D (row, column) index into a 1D linear index.
      * This method maps a given row and column index to the corresponding linear index in the internally stored row-major matrix data.
      * Bounds checking is performed on both row and column indices. If either index is out of range, this method throws `std::out_of_range`.
@@ -542,16 +589,44 @@ private:
     static T* allocateMemory(unsigned int size);
 
     /**
-     * @brief Constructs a matrix with the specified number of rows and columns, taking ownership of the input data.
-     * This constructor sets the internal matrix data pointer to the provided `inputData`. The input pointer must point to an array of at least `nRows * nCols` elements.
-     * After construction, the matrix takes full ownership of the data and will manage its deallocation.
-     * @param nRows Number of rows of the matrix.
-     * @param nCols Number of columns of the matrix.
-     * @param inputData Pointer to an array of elements of type `T`. The matrix assumes ownership.
-     * @note Do not delete or modify `inputData` after passing it to this constructor, as it is now managed by the matrix.
+     * @brief Computes the column-wise mean of the input data matrix.
+     * This method calculates the arithmetic mean of each column (feature) in the given input matrix.
+     * The resulting vector contains one meanvalue per column, in the same order as the columns in the input data.
+     * @param inputData The input data matrix for which column-wise means are computed.
+     * @return A vector containing the mean of each column of the input matrix.
      */
-    explicit Matrix2(int nRows, int nCols, T* inputData);
+    std::vector<T> computeColumnMeans(const Matrix2<T>& inputData);
 
+    /**
+     * @brief Centers the input data by subtracting column-wise means.
+     * This method subtracts the precomputed mean of each feature (column)
+     * from the corresponding column of the input data matrix. The operation
+     * is performed in place, modifying the contents of inputData.
+     * @param inputData Data matrix to be centered; updated in place.
+     * @param columnMeans Vector containing the mean value for each column (feature).
+     */
+    void subtractColumnMeans(Matrix2<T>& inputData, const std::vector<T>& columnMeans);
+
+    /**
+     * @brief Computes the covariance matrix of the input data
+     * This method computes the covariance matrix from the given input data
+     * matrix. The input data is assumed to be centered (i.e., column means
+     * have already been subtracted). Each column represents a feature and each row represents an observation.
+     * @param inputData Centered data matrix used to compute the covariance matrix.
+     * @return  The covariance matrix of the input data
+     */
+    Matrix2<T> computeCovariance(const Matrix2<T>& inputData);
+
+    /**
+     * @brief Computes eigenvectors of a covariance matrix using the inverse power iteration method.
+     * This method computes the eigenvectors of the given covariance matrix by applying the inverse power iteration algorithm.
+     * Note: Eigenvalues are stored in decreasing order, and the corresponding eigenvectors are computed accordingly and stored in the matrix.
+     * For example, the first principal component corresponds to the largest eigenvalue, and the second principal component corresponds to the second-largest eigenvalue.
+     * @param covarianceMatrix Symmetric covariance matrix for which eigenvectors are computed.
+     * @param eigenVectors  Matrix that will be filled with the computed eigenvectors, stored column-wise.
+     * @return  true if the eigenvector computation succeeds; false otherwise.
+     */
+    bool computeEigenVectors(const Matrix2<T>& covarianceMatrix, Matrix2<T>& eigenVectors);
 private:
     T* m_matrixData = nullptr;
     int m_nRows, m_nCols, m_nElements;
@@ -626,6 +701,7 @@ Matrix2<T>& Matrix2<T>::operator=(const Matrix2<T>& rhs)
 template <class T>
 Matrix2<T>& Matrix2<T>::operator=(Matrix2<T>&& rhs) noexcept
 {
+    // TODO: Replace with copy-and-swap for exception safety
     if(this != &rhs)
     {
         this->m_nRows = rhs.m_nRows;
@@ -1445,6 +1521,7 @@ Matrix2<T> Matrix2<T>::getSubMatrix(const int row, const int col) const
 template <class T>
 T Matrix2<T>::determinant() const
 {
+    // O(n!) - for learning only, use LU decomposition O(n³) for production
     if(!isSquare())
         throw std::invalid_argument("Matrix is not square");
     T det;
@@ -1501,7 +1578,7 @@ std::pair<bool, Matrix2<T>> Matrix2<T>::inverse() const
             assert(isSwapped && "Unable to swap rows");
         }
 
-        // 2. NORMALIZE THE PIVOT ROW   (fixed)
+        // NORMALIZE THE PIVOT ROW   (fixed)
         T pivot = result.m_matrixData[result.sub2Ind(cRow, cCol)];
 
         if (result.isCloseEnough(pivot, 0.0))
@@ -1518,7 +1595,7 @@ std::pair<bool, Matrix2<T>> Matrix2<T>::inverse() const
             result.multRow(cRow, mulFactor);
         }
 
-        // 3. ELIMINATE BELOW THE PIVOT (fixed logic)
+        // ELIMINATE BELOW THE PIVOT (fixed logic)
         for (int rowIndex = cRow + 1; rowIndex < result.m_nRows; rowIndex++)
         {
             T value = result.m_matrixData[result.sub2Ind(rowIndex, cCol)];
@@ -1531,7 +1608,7 @@ std::pair<bool, Matrix2<T>> Matrix2<T>::inverse() const
             }
         }
 
-        // 4. ELIMINATE ABOVE THE PIVOT (fixed logic)
+        // ELIMINATE ABOVE THE PIVOT (fixed logic)
         for (int rowIndex = 0; rowIndex < cRow; rowIndex++)
         {
             T value = result.m_matrixData[result.sub2Ind(rowIndex, cCol)];
@@ -1939,6 +2016,126 @@ bool Matrix2<T>::decompositionLU(Matrix2<T>& L, Matrix2<T>& U) const
     return false;
 }
 
+template<class T>
+std::vector<T> Matrix2<T>::computeColumnMeans(const Matrix2<T>& inputData)
+{
+    const int numRows = inputData.getNumRows();
+    const int numCols = inputData.getNumCols();
+    std::vector<T> output;
+    for(int col = 0; col < numCols; col++)
+    {
+        T cumulativeSum = static_cast<T>(0.0);
+        for(int row = 0; row < numRows; row++)
+        {
+            cumulativeSum += inputData.getElement(row, col);
+        }
+        output.push_back(cumulativeSum / static_cast<T>(numRows));
+    }
+    return output;
+}
+
+template<class T>
+void Matrix2<T>::subtractColumnMeans(Matrix2<T>& inputData, const std::vector<T>& columnMeans)
+{
+    const int numRows = inputData.getNumRows();
+    const int numCols = inputData.getNumCols();
+
+    for(int col = 0; col < numCols; col++)
+    {
+        for(int row = 0; row < numRows; row++)
+        {
+            T val = inputData.getElement(row, col) - columnMeans.at(col);
+            inputData.setElement(row, col, val);
+        }
+    }
+}
+
+template<class T>
+Matrix2<T> Matrix2<T>::computeCovariance(const Matrix2<T>& inputData)
+{
+    /*
+     * Compute the covariance matrix
+     * Note that here we use X^TX rather than XX^T as is the usual case.
+     * This is because we are requiring our data to be arranged with one
+     * column (p) for each variable, with one row (k) for each observation.
+     * If we compute XX^T, the result would be a [KxK] matrix. The covariance
+     * matrix should be [p x p], so we need to transpose, hence the use of X^TX.
+     */
+    const int numRows = inputData.getNumRows();
+    Matrix2<T> inputTranspose = inputData.transpose();
+    Matrix2<T> covInput =  ( static_cast<T>(1.0) / static_cast<T>(numRows - 1) ) *  (inputTranspose * inputData);
+    return covInput;
+}
+
+template<class T>
+bool Matrix2<T>::computeEigenVectors(const Matrix2<T>& covarianceMatrix, Matrix2<T>& eigenVectors)
+{
+    if(!covarianceMatrix.isSquare())
+        throw std::invalid_argument("Covariance matrix is not a square matrix");
+
+    if(!covarianceMatrix.isSymmetric())
+        throw std::invalid_argument("Covariance matrix is not symmetric");
+
+    std::vector<T> eigenValues;
+    bool flag = covarianceMatrix.eigenValuesQR(eigenValues);
+    if(!flag)
+    {
+        std::cerr << "Unable to compute eigen values for the given covariance matrix." << std::endl;
+        return false;
+    }
+    std::sort(eigenValues.begin(), eigenValues.end(), [&](const T& a, const T& b) {
+        return a > b;
+    } );
+
+    Matrix2<T> eigenVectorMatrix(covarianceMatrix.getNumRows(), covarianceMatrix.getNumCols());
+
+    assert(eigenValues.size() == covarianceMatrix.getNumRows() && "Number of eigenvalues must equal matrix dimension");
+    for(int i = 0; i < eigenValues.size(); i++)
+    {
+        Vector<T> tempEigenVector;
+        T eig = eigenValues.at(i);
+        bool flag = covarianceMatrix.inversePowerIteration(eig, tempEigenVector);
+        if(!flag)
+        {
+            std::cerr << "Unable to compute eigen vector using Inverse Power Iteration Method for the given eigen value: " << eig << std::endl;
+            throw std::runtime_error("Eigen Vector computation failed");
+        }
+        for(int row = 0; row < covarianceMatrix.getNumRows(); row++)
+        {
+            eigenVectorMatrix.setElement(row, i, tempEigenVector.getElement(row));
+        }
+    }
+    
+    eigenVectors = eigenVectorMatrix;
+    return true;
+}
+
+template<class T>
+bool Matrix2<T>::computePCA(Matrix2<T>& components)
+{
+    Matrix2<T> inputMatrix(*this);
+
+    // compute column mean
+    std::vector<T> columnMean = computeColumnMeans(inputMatrix);
+
+    // subtract column mean from data
+    subtractColumnMeans(inputMatrix, columnMean);
+
+    // compute the covariance matrix;
+    Matrix2<T> covInputMatrix = computeCovariance(inputMatrix);
+    //std::cout << "covx " << std::endl;
+    //std::cout << covInputMatrix << std::endl;
+    Matrix2<T> eigenVectors;
+    bool flag = computeEigenVectors(covInputMatrix, eigenVectors);
+    if(!flag)
+    {
+        std::cerr << "Eigen vector computation of covariance matrix failed" << std::endl;
+        return false;
+    }
+    components = eigenVectors;
+    return true;
+}
+
 template <class U>
 std::ostream& operator << (std::ostream& out, const Matrix2<U>& rhs)
 {
@@ -1956,6 +2153,7 @@ std::ostream& operator << (std::ostream& out, const Matrix2<U>& rhs)
 
 #endif
 
+// old method
 // template <class T>
 // int  Matrix2<T>::decompositionQR(Matrix2<T>& Q, Matrix2<T>& R)
 // {

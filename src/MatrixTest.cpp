@@ -1,5 +1,7 @@
 #include <iostream>
 #include <vector>
+#include <sstream>
+#include <fstream>
 #include "Matrix.h"
 
 void linearSolve()
@@ -359,6 +361,92 @@ void testReducedRowEchelonForm()
     std::cout << std::endl;
 }
 
+void testPCA()
+{
+    std::cout << "**************************************************************" << std::endl;
+    std::cout << "\033[032m" << "Testing principal component analysis code. " << "\033[0m" << std::endl;
+    std::cout << "***************************************************************" << std::endl;
+
+    {
+        std::cout << "Testing with 100 observation of 3 variables " << std::endl;
+        std::string rowData;
+        std::string number;
+        std::stringstream rowDataStream;
+        std::vector<double> testData;
+        int numRows = 0;
+        int numCols = 0;
+        std::ifstream inputFile("../../src/data/PCATestData.csv");
+        if(inputFile.is_open())
+        {
+            std::cout << "file opened successfully" << std::endl;
+            while(!inputFile.eof())
+            {
+                // read the next line
+                getline(inputFile, rowData);
+
+                // loop through and extract the individual numbers
+                rowDataStream.clear();
+                rowDataStream.str(rowData);
+
+                if(numRows < 1)
+                    numCols = 0;
+
+                while(rowDataStream.good())
+                {
+                    getline(rowDataStream, number, ',');
+                    testData.push_back(atof(number.c_str()));
+                    if(numRows < 1)
+                        numCols++;
+                }
+                numRows++;
+            }
+            // close the file.
+            inputFile.close();
+            // for some reason, the above reads one line too many
+            numRows--;
+            testData.pop_back();
+            std::cout << "completed reading file.. " << std::endl;
+            std::cout << "Read " << numRows << " observation of " << numCols << " variables" << std::endl;
+            const std::vector<double> pcaData = testData;
+            Matrix2<double> inputMat(numRows, numCols, pcaData.data());
+            Matrix2<double> eigenVectors;
+            inputMat.computePCA(eigenVectors);
+            std::cout << "Eigen vectors: " << std::endl;
+            std::cout << eigenVectors << std::endl;
+
+            std::cout << std::endl;
+            std::cout << "\033[032m" << "Testing dimensionality reduction. " << "\033[0m" << std::endl;
+            std::cout << "Starting with inputData which has " << inputMat.getNumRows() << " rows and " << inputMat.getNumCols() << " columns" << std::endl;
+            std::cout << std::endl;
+            std::cout << "Using only the first two principal components: " << std::endl;
+            Matrix2<double> selectedComp, part2;
+            eigenVectors.separate(selectedComp, part2, 2);
+            std::cout << "selectedComp = "<< std::endl;
+            std::cout << selectedComp << std::endl;
+            Matrix2<double> selectedCompTranspose = selectedComp.transpose();
+            Matrix2<double> inputMatTranspose = inputMat.transpose();
+            Matrix2<double> proj = selectedCompTranspose * inputMatTranspose;
+            Matrix2<double> newInputMat = proj.transpose();
+            std::cout << "Result has " << newInputMat.getNumRows() << " rows and " << newInputMat.getNumCols() << " columns" << std::endl;
+        }
+    }
+}
+
+void testIterators()
+{
+    std::cout << "\033[032m" << "Testing iterator." << "\033[0m" << std::endl;
+    std::cout << "************************************************************" << std::endl;
+    const std::vector<double> data1 = { 3, 0, 1, 6, 1, 1, -3, 1, 0};
+    Matrix2<double> mat(3,3, data1.data());
+    typedef Matrix2<double>::iterator iter;
+    std::cout << "Given Matrix: " << std::endl;
+    for(iter it = mat.begin(); it != mat.end(); ++it)
+    {
+        std::cout << *it << " ";
+    }
+    std::cout << std::endl;
+}
+
 void basicOperations()
 {
     {
@@ -456,15 +544,17 @@ void basicOperations()
 
 void runAllFunciton()
 {
+    testDeterminant();
+    testRank();
+    testInverse();
+    testReducedRowEchelonForm();
     linearSolve();
     testLeastSquare();
     testLU();
     testQR();
     testEigenValuesVectors();
-    testDeterminant();
-    testRank();
-    testInverse();
-    testReducedRowEchelonForm();
+    testPCA();
+    testIterators();
 }
 
 int main()
